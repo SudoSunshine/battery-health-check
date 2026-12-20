@@ -5,6 +5,34 @@ All notable changes to the Battery Health Check script will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7] - 2026-12-20
+
+### Added
+- Battery failure status is read from the `BatteryData` blob, where Apple silicon reports it
+- Caution line and alert icon when the failure status cannot be read
+- Coverage icon falls back through a list of candidates (Coverage Details.app is missing on newer macOS)
+- `tests/test_battery_health_check.sh`, a self-check for the parser, battery age and icon logic
+- The script can be sourced without running (`main()` sits behind a guard), so the tests can call its functions
+
+### Changed
+- Coverage check is offered when macOS reports "Service Recommended", "Replace Soon", "Replace Now" or "Service Battery", or when a hardware failure is present (v2.2 offered it only for a hardware failure)
+- Charge percentage is computed from current and max capacity (v2.2 printed the raw `CurrentCapacity` value, which is mAh on Intel)
+- An unknown battery condition shows "Unknown" instead of "Normal"
+- Cycle count, capacity and manufacture date are read by key name, not column position
+- Power source and charging status are matched by keyword, not column position
+- The design cycle count ("of 1000") is left out when the Mac does not report it
+- Battery age is calculated with `awk` (`bc` dropped the leading zero), and future manufacture dates are skipped
+- `$4` must be an executable under `/Library/`; `$5` must start with `https://`; icon paths are checked
+
+### Fixed
+- The Check Coverage button never opened the page, because the button result was read from stdout
+- The coverage page opens in the logged-in user's session, not as root
+- Failure status showed "Status Unknown" on Apple silicon
+
+### Removed
+- The unused timeout parameter in the dialog helper
+- The author's email address and fixed date from the script header
+
 ## [2.2] - 2026-01-30
 
 ### Removed
