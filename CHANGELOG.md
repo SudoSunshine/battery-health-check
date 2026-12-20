@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Check Coverage button never opened the page, because the button result was read from stdout
 - The coverage page opens in the logged-in user's session, not as root
 - Failure status showed "Status Unknown" on Apple silicon
+- Charge percentage could show above 100% after battery calibration
 
 ### Removed
 - The unused timeout parameter in the dialog helper
