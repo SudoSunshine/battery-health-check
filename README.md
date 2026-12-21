@@ -1,10 +1,10 @@
 # Battery Health Check
 
-![Shell](https://img.shields.io/badge/Shell-bash-4EAA25?logo=gnubash&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-blue)
-![Version](https://img.shields.io/badge/Version-2.7-yellow)
-![Jamf Pro](https://img.shields.io/badge/Jamf%20Pro-Self%20Service-orange)
-![macOS](https://img.shields.io/badge/macOS-13.0%2B-lightgrey?logo=apple)
+![Version](https://img.shields.io/badge/version-2.7-green.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Shell](https://img.shields.io/badge/shell-bash-yellow.svg)
+![macOS](https://img.shields.io/badge/macOS-13.0+-blue.svg)
+![Jamf Pro](https://img.shields.io/badge/Jamf%20Pro-10.32+-orange.svg)
 
 A Jamf Pro Self Service script that shows a MacBook's battery health in a dialog. If macOS recommends service, it offers Apple's coverage check.
 
