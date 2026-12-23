@@ -1,42 +1,38 @@
 #!/bin/bash
-
-################################################################################
-# Battery Health Check for Jamf Pro Self Service
 #
-# Author: Ellie Romero
-# GitHub: https://github.com/SudoSunshine
-# Version: 2.7
+# battery_health_check_v2.7.sh
 #
-# Shows battery health (failure status, macOS condition, cycle count, charge,
-# and age) in a jamfHelper dialog. If macOS or the hardware reports that
-# service is needed, it offers to open Apple's coverage check for the
-# logged-in user.
+# Author:   Ellie Romero (https://github.com/SudoSunshine)
+# Version:  2.7
+# Updated:  2026-12-21
 #
-# Usage:
-#   Deploy through a Self Service policy (recommended).
-#   Manual: sudo /path/to/battery_health_check.sh
+# Shows battery health in a jamfHelper dialog: failure status, macOS condition,
+# cycle count, charge and age. If macOS or the hardware reports that service is
+# needed, it offers to open Apple's coverage check for the logged-in user.
 #
-# Parameters (all optional):
-#   $4  jamfHelper path        (default: Jamf's jamfHelper.app)
-#   $5  Apple coverage URL     (must start with https://)
+# Run:      Jamf Pro Self Service policy (recommended), or:
+#           sudo /path/to/battery_health_check_v2.7.sh
+# Requires: macOS 13.0 or later, Jamf Pro agent, MacBook / MacBook Air / MacBook Pro
+#
+# Parameters (Jamf Pro script payload, all optional):
+#   $4  jamfHelper path      Default: Jamf's jamfHelper.app
+#   $5  Apple coverage URL   Must start with https://
 #   $6  Battery icon path
 #   $7  Coverage icon path
 #
 # Exit codes:
 #   0  Success
-#   1  jamfHelper not found or not executable
+#   1  jamfHelper not found, not executable, or outside /Library
 #   2  No battery detected (desktop Mac)
 #   3  Failed to collect battery data
-#
-# Requirements: macOS 13.0+, Jamf Pro agent, MacBook / MacBook Air / MacBook Pro
 #
 # See CHANGELOG.md for version history.
 ################################################################################
 
-################################################################################
-# CONSTANTS
-################################################################################
 
+# ============================================================================
+# 1. Settings
+# ============================================================================
 readonly EXIT_SUCCESS=0
 readonly EXIT_JAMFHELPER_NOT_FOUND=1
 readonly EXIT_NO_BATTERY=2
@@ -59,9 +55,6 @@ readonly ICON_NEUTRAL="•"
 readonly WINDOW_TYPE="utility"
 readonly DIALOG_TITLE="Battery Health Check"
 
-################################################################################
-# JAMF PRO PARAMETERS (with defaults)
-################################################################################
 
 jamfHelper="${4:-/Library/Application Support/JAMF/bin/jamfHelper.app/Contents/MacOS/jamfHelper}"
 coverageURL="${5:-https://checkcoverage.apple.com/?locale=en_US}"
@@ -70,9 +63,6 @@ coverageIcon="${7:-/System/Library/CoreServices/Coverage Details.app/Contents/Re
 
 readonly ALERT_ICON="/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/AlertNoteIcon.icns"
 
-################################################################################
-# GLOBAL VARIABLES
-################################################################################
 
 batteryDataRaw=""
 
@@ -92,26 +82,14 @@ powerSource=""
 
 message=""
 
-################################################################################
-# HELPER FUNCTIONS
-################################################################################
 
-################################################################################
-# Show jamfHelper dialog
-# Arguments:
-#   $1 - title
-#   $2 - description
-#   $3 - icon path
-#   $4 - button1 label
-#   $5 - button2 label (optional; makes button2 the cancel button)
-#   $6 - default button number (optional, default: 1)
-#
-# Return value:
-#   The button is reported through the exit status, not stdout. Callers test
-#   the status directly (if show_dialog ...; then ...). Do not capture it with
-#   $( ), because that captures stdout and always comes back empty.
-#   Button1 returns 0. Button2 (cancel) returns non-zero.
-################################################################################
+# ============================================================================
+# 2. Helpers
+# ============================================================================
+# 2.1 show_dialog: show a jamfHelper dialog. Returns the button through the exit status, not stdout.
+# Args: title, description, icon, button1, [button2], [default button].
+# Button 1 returns 0, button 2 (Cancel) returns non-zero. Do not capture it with $( ):
+# that captures stdout, which is always empty.
 show_dialog() {
     local title="$1"
     local description="$2"
@@ -129,12 +107,9 @@ show_dialog() {
     "${cmd[@]}"
 }
 
-################################################################################
-# Resolve the first icon path that exists on disk
-#   Args: one or more candidate .icns paths, in priority order.
-#   Prints the first path that exists and returns 0.
-#   Prints nothing and returns 1 when none of the candidates exist.
-################################################################################
+# 2.2 resolve_icon: print the first candidate icon that exists on disk. Args: .icns paths, in
+#     priority order.
+# Returns 1 and prints nothing if none of them exists.
 resolve_icon() {
     local candidate
     for candidate in "$@"; do
@@ -146,16 +121,10 @@ resolve_icon() {
     return 1
 }
 
-################################################################################
-# Read one value from the cached ioreg data
-#   Args: $1 - key name, e.g. CycleCount
-#   Prints the value after `"key" = ` on the top-level line.
-#
-#   Do not use awk '{print $3}' for this: ioreg prefixes each property with a
-#   tree guide, so field $3 is the "=" sign.
-#   Some keys (PermanentFailureStatus on Apple silicon) exist only inside the
-#   BatteryData blob, written as "key"=value with no spaces. Fall back to that.
-################################################################################
+# 2.3 ioreg_value: print one value from the cached ioreg data. Args: key name, for example
+#     CycleCount.
+# Reads the top-level line first, then the BatteryData blob (keys that exist only there on Apple silicon).
+# Do not use awk '{print $3}': ioreg puts a tree guide in front of each property.
 ioreg_value() {
     local key="$1" value
     value=$(echo "$batteryDataRaw" \
@@ -173,12 +142,9 @@ ioreg_value() {
     echo "$value"
 }
 
-################################################################################
-# Open a URL in the logged-in user's session
-#   Policies and Self Service run as root. A plain `open` from root does not
-#   reach the user's desktop, so the URL opens inside the console user's
-#   launchd session instead. Returns 1 when no user is logged in.
-################################################################################
+# 2.4 open_for_console_user: open a URL in the logged-in user's session. Args: URL. Returns 1 if no
+#     user is logged in.
+# Policies run as root, so a plain open would not reach the user's desktop.
 open_for_console_user() {
     local url="$1"
     local consoleUser
@@ -199,13 +165,12 @@ open_for_console_user() {
     launchctl asuser "$consoleUID" open "$url"
 }
 
-################################################################################
-# NUMBERED FUNCTIONS (main workflow)
-################################################################################
 
-################################################################################
-# 1. Verify jamfHelper exists and is executable
-################################################################################
+# ============================================================================
+# 3. Checks
+# ============================================================================
+# 3.1 check_jamfhelper: exit 1 unless jamfHelper is an executable file under /Library.
+# Runs as root, so only Jamf's install area is accepted.
 check_jamfhelper() {
     # Runs as root, so only accept a binary under /Library/ (Jamf's install area)
     if [[ "$jamfHelper" != /Library/* || ! -f "$jamfHelper" || ! -x "$jamfHelper" ]]; then
@@ -214,16 +179,9 @@ check_jamfhelper() {
     fi
 }
 
-################################################################################
-# 1a. Validate parameters supplied via Jamf Pro policy
-#
-#   Icon paths are optional overrides. If a custom path is supplied but does
-#   not exist on disk, fall back to the system default rather than passing a
-#   bad path to jamfHelper.
-#
-#   The coverage URL must begin with https:// to be accepted. A malformed or
-#   empty value is replaced with the default Apple coverage URL.
-################################################################################
+# 3.2 validate_parameters: replace bad parameter values with defaults. Icons fall back if missing;
+#     the coverage URL must start with https://.
+# The coverage icon uses the first candidate that exists, because Coverage Details.app is absent on newer macOS.
 validate_parameters() {
     local defaultBatteryIcon="/System/Library/CoreServices/Batteries.app/Contents/Resources/AppIcon.icns"
     local defaultCoverageURL="https://checkcoverage.apple.com/?locale=en_US"
@@ -259,9 +217,8 @@ validate_parameters() {
     fi
 }
 
-################################################################################
-# 2. Detect if battery exists
-################################################################################
+# 3.3 check_battery_exists: exit 2 if the Mac has no battery.
+# Reads the battery node from the full ioreg tree. The scoped query omits the BatteryData blob.
 check_battery_exists() {
     # Full tree, cut to the battery node: the scoped -c query omits the BatteryData blob
     batteryDataRaw=$(ioreg -l -w0 2>/dev/null \
@@ -282,9 +239,12 @@ This tool is designed for Laptops only." \
     fi
 }
 
-################################################################################
-# 3. Collect hardware battery metrics
-################################################################################
+# ============================================================================
+# 4. Collection
+# ============================================================================
+# 4.1 collect_battery_info: read the failure status, macOS condition, cycle counts and capacity.
+#     Exit 3 if critical data is missing.
+# Service is needed if macOS reports a service condition or the hardware reports a permanent failure.
 collect_battery_info() {
     # Parse battery failure status
     failureStatus=$(ioreg_value "PermanentFailureStatus")
@@ -354,9 +314,9 @@ Please restart your Mac and try again. If the problem persists, contact IT suppo
     fi
 }
 
-################################################################################
-# 3a. Calculate battery age from manufacture date
-################################################################################
+# 4.2 calculate_battery_age: set batteryAge from the manufacture date. Skips invalid dates and dates
+#     in the future.
+# Apple's encoding: (year - 1980) * 512 + month * 32 + day.
 calculate_battery_age() {
     batteryAge=""
 
@@ -392,15 +352,9 @@ calculate_battery_age() {
     fi
 }
 
-################################################################################
-# 3b. Calculate charge percentage
-#
-#   On Intel, CurrentCapacity and MaxCapacity are in mAh, so the percentage
-#   must be computed from them. On Apple silicon both are already percentages
-#   (MaxCapacity = 100), so the same formula gives the same answer.
-#   If the values are missing, fall back to the percentage pmset reports.
-#   BatteryData repeats both keys on one line, so it is filtered out.
-################################################################################
+# 4.3 calculate_charge_percent: set chargePercent from current and max capacity. Falls back to pmset
+#     if they are missing.
+# Intel reports mAh, so the percentage is computed. Apple silicon reports MaxCapacity = 100.
 calculate_charge_percent() {
     chargePercent=""
 
@@ -416,17 +370,8 @@ calculate_charge_percent() {
     fi
 }
 
-################################################################################
-# 3c. Collect power source and charging status from pmset
-#
-#   Uses keyword-based grep instead of positional field parsing.
-#   pmset field positions are not guaranteed across macOS versions.
-#
-#   Expected pmset -g batt output (line 1 example):
-#     Now drawing from 'AC Power'
-#   Status line example:
-#     InternalBattery-0 (id=...) 87%; charging; 1:23 remaining present: true
-################################################################################
+# 4.4 collect_power_info: set powerSource and chargingStatus from pmset.
+# Matches keywords, because pmset field positions are not the same on every macOS version.
 collect_power_info() {
     local pmsetDataRaw
     pmsetDataRaw=$(pmset -g batt 2>/dev/null)
@@ -447,9 +392,11 @@ collect_power_info() {
     chargingStatus="${chargingStatus:-Unknown}"
 }
 
-################################################################################
-# 4. Build display message
-################################################################################
+# ============================================================================
+# 5. Output
+# ============================================================================
+# 5.1 build_message: build the dialog text in the message variable.
+# Leaves out the 'of <limit>' cycle count when DesignCycleCount9C is missing (Apple silicon).
 build_message() {
     local chargeText="Unknown"
     if [[ -n "$chargePercent" ]]; then
@@ -486,14 +433,8 @@ Battery failure status could not be determined. Contact IT support if you have c
     fi
 }
 
-################################################################################
-# 5. Display results to user
-#
-#   needsService "true" = macOS reports a service condition, or a permanent
-#     hardware failure is present. Offer the coverage check.
-#   needsService "false" = show info only. When failureStatus is unknown, the
-#     alert icon and caution text (added in build_message) surface the warning.
-################################################################################
+# 5.2 display_results: show the dialog. Offers the coverage check when service is needed.
+# Uses the alert icon when the failure status could not be read.
 display_results() {
     if [[ "$needsService" == "true" ]]; then
         # Test the dialog's exit status directly. Button 1 (Check Coverage)
@@ -524,10 +465,11 @@ display_results() {
     fi
 }
 
-################################################################################
-# MAIN EXECUTION
-################################################################################
 
+# ============================================================================
+# 6. Main
+# ============================================================================
+# 6.1 main: run the checks, collection, message and display steps in order.
 main() {
     check_jamfhelper
     validate_parameters
